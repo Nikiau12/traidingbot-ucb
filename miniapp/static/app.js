@@ -245,6 +245,32 @@ const accountCopy={
   }
 };
 for(const [lang,copy] of Object.entries(accountCopy))Object.assign(translations[lang],copy);
+const demoCopy={
+  en:['Virtual balance · read only','Separate from your live account and position calculations.',
+      'Use a separate read-only key for VST. Do not enter your live account key.',
+      'Connect BingX Demo','Manage BingX Demo','Disconnect Demo','Could not connect BingX Demo.',
+      'Could not refresh. Showing the last confirmed balance.','Demo balance unavailable.'],
+  ru:['Виртуальный баланс · только чтение','Не связан с реальным счётом и не используется для расчёта позиций.',
+      'Используй отдельный ключ для VST только на чтение. Не вводи ключ реального счёта.',
+      'Подключить BingX Demo','Управление BingX Demo','Отключить демосчёт','Не удалось подключить BingX Demo.',
+      'Не удалось обновить. Показан последний подтверждённый баланс.','Демо-баланс недоступен.'],
+  de:['Virtuelles Guthaben · nur Lesezugriff','Getrennt vom Live-Konto und der Positionsberechnung.',
+      'Verwende einen separaten VST-Schlüssel mit Lesezugriff. Gib keinen Live-Schlüssel ein.',
+      'BingX Demo verbinden','BingX Demo verwalten','Demo trennen','BingX Demo konnte nicht verbunden werden.',
+      'Aktualisierung fehlgeschlagen. Letztes bestätigtes Guthaben.','Demo-Guthaben nicht verfügbar.'],
+  fr:['Solde virtuel · lecture seule','Séparé du compte réel et du calcul des positions.',
+      'Utilisez une clé VST distincte en lecture seule. Ne saisissez pas la clé du compte réel.',
+      'Connecter BingX Demo','Gérer BingX Demo','Déconnecter la démo','Impossible de connecter BingX Demo.',
+      'Actualisation impossible. Dernier solde confirmé affiché.','Solde démo indisponible.'],
+  es:['Saldo virtual · solo lectura','Separado de la cuenta real y del cálculo de posiciones.',
+      'Usa una clave VST independiente de solo lectura. No introduzcas la clave de la cuenta real.',
+      'Conectar BingX Demo','Gestionar BingX Demo','Desconectar demo','No se pudo conectar BingX Demo.',
+      'No se pudo actualizar. Se muestra el último saldo confirmado.','Saldo demo no disponible.'],
+};
+const demoStrings=['demoReadOnly','demoBalanceNote','demoKeyHelp','demoConnect','demoManage','demoDisconnect','demoFailed','demoStale','demoUnavailable'];
+for(const [lang,values] of Object.entries(demoCopy))demoStrings.forEach((key,i)=>translations[lang][key]=values[i]);
+const demoAccountPath='/api/bingx-demo-account';
+let demoAccount=null,demoAction='',demoError='';
 let settingsDirty=false,settingsBusy=false,balanceBusy=false;
 let groupBusy=false,trackingBusy=false,accountBusy=false;
 let profile=null,signals=[],language='en',activeFilter='ALL',activeGroups=null,selectedSignal=null;
@@ -914,6 +940,7 @@ function showView(name,navTarget=name){
   document.querySelectorAll('.bottom-nav button').forEach(button=>button.classList.toggle('active',button.dataset.target===navTarget));
   window.scrollTo({top:0,behavior:'smooth'});
   if(name==='overview')requestAnimationFrame(()=>resizeChart(overviewChart));
+  if(name==='settings')refreshDemoAccountIfVisible();
 }
 function showToast(text){
   const toast=$('#toast');
@@ -1175,6 +1202,8 @@ tg?.setHeaderColor?.('#0b1019');
 tg?.setBackgroundColor?.('#0b1019');
 load();
 setInterval(refreshLiveData,60000);
+setInterval(refreshDemoAccountIfVisible,60000);
+document.addEventListener('visibilitychange',refreshDemoAccountIfVisible);
 
 
 async function saveGroups(next){
@@ -1212,6 +1241,7 @@ function renderRiskBudget(){
   $('#account-risk-amount').textContent=valid?tr('riskAmount').replace('{amount}',accountMoney(Number(raw)*risk/100)):tr('riskAmountUnavailable');
 }
 function renderAccount(){
+  renderDemoAccount();
   if(!profile)return;
   const account=profile.bingx_account||{};
   const connected=Boolean(account.connected),unavailable=connected&&account.unavailable;
@@ -1289,6 +1319,53 @@ $('#account-disconnect').addEventListener('click',async()=>{
     profile.bingx_account={connected:false};renderProfile();showToast(tr('accountDisconnected'));
   }catch(error){showToast(tr('saveFailed'));}
   finally{accountBusy=false;renderAccount();}
+});
+
+function renderDemoAccount(){
+  const section=$('#bingx-demo-account');
+  section.hidden=!initData;
+  if(section.hidden)return;
+  const connected=Boolean(demoAccount?.connected);
+  const stale=connected&&(demoAccount.stale||demoError==='demoUnavailable');
+  const badge=$('#demo-connection-badge');
+  badge.dataset.state=stale||demoError?'unavailable':connected?'connected':'disconnected';
+  badge.textContent=demoError?tr(demoError):stale?tr('demoStale'):
+    connected?tr('accountConnected'):demoAction==='GET'?tr('refreshingBalance'):tr('accountDisconnected');
+  $('#demo-balance').textContent=accountMoney(demoAccount?.balance);
+  const checked=demoAccount?.checked_at?new Date(demoAccount.checked_at):null;
+  $('#demo-balance-updated').textContent=connected&&checked&&!Number.isNaN(checked.valueOf())?
+    tr('balanceUpdated').replace('{time}',checked.toLocaleString(language,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):'';
+  $('#demo-connection-title').textContent=tr(connected?'demoManage':'demoConnect');
+  $('#demo-connect').textContent=tr(demoAction==='POST'?'connectingAccount':'demoConnect');
+  $('#demo-refresh').textContent=tr(demoAction==='GET'?'refreshingBalance':'refreshBalance');
+  for(const id of ['demo-refresh','demo-disconnect'])$(`#${id}`).hidden=!connected;
+  for(const id of ['demo-refresh','demo-disconnect','demo-connect','demo-key','demo-secret'])$(`#${id}`).disabled=Boolean(demoAction);
+}
+
+async function updateDemoAccount(method, body){
+  if(!initData||demoAction)return;
+  demoAction=method;demoError='';renderDemoAccount();
+  try{
+    demoAccount=await api(demoAccountPath,{method,body});
+    if(method==='POST'||method==='DELETE')$('#demo-connection').open=false;
+  }catch{
+    demoError=method==='POST'?'demoFailed':method==='DELETE'?'saveFailed':
+      demoAccount?.connected?'demoStale':'demoUnavailable';
+  }finally{demoAction='';renderDemoAccount();}
+}
+function refreshDemoAccountIfVisible(){
+  const panel=$('#settings-view');
+  if(initData&&!document.hidden&&panel.classList.contains('active'))void updateDemoAccount('GET');
+}
+$('#demo-refresh').addEventListener('click',()=>updateDemoAccount('GET'));
+$('#demo-disconnect').addEventListener('click',()=>updateDemoAccount('DELETE'));
+$('#demo-account-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  if(!initData||demoAction)return;
+  const key=$('#demo-key'),secret=$('#demo-secret');
+  const body=JSON.stringify({api_key:key.value,api_secret:secret.value});
+  key.value='';secret.value='';
+  void updateDemoAccount('POST',body);
 });
 
 function renderTracking(signal){
