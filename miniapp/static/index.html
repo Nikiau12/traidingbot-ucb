@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/static/home-dark.css?v=20261107-account-1">
   <script src="/static/telegram-web-app.js"></script>
   <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js" integrity="sha384-qQnpH1Chlwm0r93GZ6NgZoEehIelWkhwbBtJMWh0P5wPqySGEt8UjETGKMF0GUdn" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="/static/personal.css?v=20261107-account-1">
+  <link rel="stylesheet" href="/static/personal.css?v=20261202-bingx-demo-1">
 </head>
 <body class="home-light">
   <div class="app-shell">
@@ -122,6 +122,30 @@
             <button type="button" class="secondary-button" id="account-disconnect" hidden data-i18n="disconnectAccount">Disconnect</button>
           </div>
         </details>
+        <section class="account-overview bingx-demo" id="bingx-demo-account" aria-labelledby="bingx-demo-title" hidden>
+          <div class="account-identity">
+            <div><h2 id="bingx-demo-title">BingX Demo</h2><p class="account-identity-source" data-i18n="demoReadOnly">Virtual balance · read only</p></div>
+            <span id="demo-connection-badge" class="account-connection-badge" role="status"></span>
+          </div>
+          <div class="account-balance-value"><strong id="demo-balance">—</strong><span>VST</span></div>
+          <p class="account-section-note" data-i18n="demoBalanceNote">Separate from your live account and position calculations.</p>
+          <div class="account-balance-footer">
+            <p id="demo-balance-updated"></p>
+            <button type="button" class="secondary-button" id="demo-refresh" data-i18n="refreshBalance" hidden>Refresh balance</button>
+          </div>
+          <details class="account-panel" id="demo-connection">
+            <summary id="demo-connection-title" data-i18n="demoConnect">Connect BingX Demo</summary>
+            <div class="account-connection-content">
+              <p data-i18n="demoKeyHelp">Use a separate read-only key for VST. Do not enter your live account key.</p>
+              <form id="demo-account-form" class="settings-form" autocomplete="off">
+                <label>API Key<input id="demo-key" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>
+                <label>API Secret<input id="demo-secret" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>
+                <button type="submit" class="primary-button" id="demo-connect" data-i18n="demoConnect">Connect BingX Demo</button>
+              </form>
+              <button type="button" class="secondary-button" id="demo-disconnect" data-i18n="demoDisconnect" hidden>Disconnect Demo</button>
+            </div>
+          </details>
+        </section>
         <section class="account-section" aria-labelledby="trade-preferences-title">
           <h2 id="trade-preferences-title" data-i18n="tradePreferences">Trading parameters</h2>
           <p class="account-section-note" data-i18n="tradePreferencesNote">Used to calculate new trade plans. Set the order parameters on BingX when entering a trade.</p>
@@ -190,6 +214,6 @@
   <div class="toast" id="toast" role="status"></div>
   <script src="/static/asset-icons.js?v=20261029-2"></script>
   <script src="/static/asset-groups.js?v=20261107-runtime-2"></script>
-  <script src="/static/app.js?v=20261123-stop-invalidation-1"></script>
+  <script src="/static/app.js?v=20261202-bingx-demo-1"></script>
 </body>
 </html>

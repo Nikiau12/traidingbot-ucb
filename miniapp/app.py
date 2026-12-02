@@ -48,9 +48,9 @@ except ImportError:
     )
 
 try:
-    from . import bingx_account as accounts, tracking, groups, universe
+    from . import bingx_account as accounts, bingx_demo, tracking, groups, universe
 except ImportError:
-    import bingx_account as accounts, tracking, groups, universe
+    import bingx_account as accounts, bingx_demo, tracking, groups, universe
 
 logger = logging.getLogger("ucb.miniapp")
 
@@ -187,6 +187,7 @@ class HttpMetrics:
         known = {
             "/", "/health", "/metrics", "/api/me", "/api/settings", "/api/signals",
             "/api/payment-instructions", "/api/payment", "/api/bingx-referral",
+            "/api/bingx-demo-account",
         }
         return path if path in known else "/other"
 
@@ -1225,7 +1226,7 @@ class TrackingUpdate(BaseModel):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path == '/api/bingx-account':
+    if request.url.path in {'/api/bingx-account', '/api/bingx-demo-account'}:
         return JSONResponse(status_code=422, content={'detail':'Invalid API credentials'})
     from fastapi.exception_handlers import request_validation_exception_handler
     return await request_validation_exception_handler(request, exc)
@@ -1260,6 +1261,46 @@ def disconnect_bingx(x_telegram_init_data: str = Header(default='')):
         connection.execute("UPDATE user_trade_tracking SET position_id=NULL,tp1_order_id=NULL,execution_state='unverified' WHERE telegram_user_id=%s AND status='active'", (uid,))
         connection.execute("UPDATE signal_update_deliveries SET status='sent',last_error='account_disconnected' WHERE telegram_user_id=%s AND event_type='tp1_filled' AND status IN ('pending','failed')", (uid,))
     return {'connected':False}
+
+
+def _bingx_demo_user(init_data: str, action: str, limit: int) -> int:
+    user = get_user(init_data)
+    require_database(init_data)
+    if not DATABASE_URL:
+        raise HTTPException(503, 'BingX Demo requires a signed Telegram session and a database')
+    uid = int(user['id'])
+    rate_limiter.check(action, str(uid), limit=limit, window_seconds=60)
+    return uid
+
+
+@personal_api.get('/api/bingx-demo-account')
+def bingx_demo_balance(x_telegram_init_data: str = Header(default='')):
+    uid = _bingx_demo_user(x_telegram_init_data, 'bingx_demo_balance', 8)
+    with db() as connection:
+        return bingx_demo.status(connection, uid)
+
+
+@personal_api.post('/api/bingx-demo-account')
+def bingx_demo_connect(payload: BingxCredentials, x_telegram_init_data: str = Header(default='')):
+    uid = _bingx_demo_user(x_telegram_init_data, 'bingx_demo_connect', 4)
+    key, secret = payload.api_key.get_secret_value().strip(), payload.api_secret.get_secret_value().strip()
+    if not all(8 <= len(value) <= 256 and all(33 <= ord(char) <= 126 for char in value)
+               for value in (key, secret)):
+        # Restrict the header credential to visible ASCII without control characters.
+        raise HTTPException(422, 'Invalid API credentials')
+    try:
+        with db() as connection:
+            return bingx_demo.connect(connection, uid, key, secret)
+    except bingx_demo.DemoBalanceUnavailable:
+        raise HTTPException(503, 'Could not verify the BingX Demo balance') from None
+
+
+@personal_api.delete('/api/bingx-demo-account')
+def bingx_demo_disconnect(x_telegram_init_data: str = Header(default='')):
+    uid = _bingx_demo_user(x_telegram_init_data, 'bingx_demo_disconnect', 4)
+    with db() as connection:
+        return bingx_demo.disconnect(connection, uid)
+
 
 @personal_api.patch('/api/signals/{signal_id}/tracking')
 def update_tracking(signal_id: int, payload: TrackingUpdate, x_telegram_init_data: str = Header(default='')):
