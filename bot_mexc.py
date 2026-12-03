@@ -69,7 +69,7 @@ if _TRADING_DIR not in sys.path:
     sys.path.insert(0, _TRADING_DIR)
 
 import bingx_snapshot as snap
-from trading import group_plan as core_plan
+from trading import active_plan as core_plan
 import scanner as sc
 import state as st
 from i18n import LANG_BUTTONS, t as _t
@@ -93,6 +93,7 @@ from user_input import (
     parse_setting,
 )
 from miniapp.schema import apply_migrations
+from miniapp.signal_markets import SIGNAL_SYMBOLS, pair_symbol, profile_for
 from miniapp.bingx_agent import verify_direct_referral
 from miniapp.referrals import (
     pending_referral_claims,
@@ -494,21 +495,7 @@ def _conf(plan: dict) -> float:
 
 def norm_sym(s: str) -> str:
     s = s.upper().strip()
-    if "_" not in s and s.endswith("USDT"):
-        s = s[:-4] + "_USDT"
-    return s
-
-
-def _scan_symbols(symbols: list[str]) -> list[str]:
-    seen = set()
-    ordered = []
-    for symbol in symbols:
-        normalized = norm_sym(str(symbol))
-        if normalized in seen or not _is_usdt_pair(normalized):
-            continue
-        seen.add(normalized)
-        ordered.append(normalized)
-    return ordered
+    return pair_symbol(s) or s
 
 
 def _is_major_symbol(symbol: str) -> bool:
@@ -520,7 +507,7 @@ def _is_actionable_plan(plan: dict) -> bool:
     if (
         plan.get("side") == "skip"
         or core_plan.plan_payload_errors(plan)
-        or not _is_usdt_pair(symbol)
+        or profile_for(symbol) is None
         or _is_junk_symbol(symbol)
     ):
         return False
@@ -543,6 +530,8 @@ def _parse_plan_request(text: str, settings: dict):
         kv = _parse_kv(parts)
     else:
         symbol = norm_sym(parts[0])
+        if re.fullmatch(r"[A-Z0-9]{2,20}", symbol) and symbol != "USDT":
+            symbol += "_USDT"
         kv = _parse_kv(parts[1:])
 
     if not _is_usdt_pair(symbol):
@@ -617,6 +606,9 @@ async def require_deposit(message: types.Message) -> bool:
 
 
 async def _save_plan_signal(plan, symbol, side, confidence, *, source):
+    if profile_for(symbol) is None or pair_symbol(plan.get("symbol")) != pair_symbol(symbol):
+        return None
+
     def persist():
         checked = core_plan.prepare_for_publication(plan)
         if checked is None:
@@ -728,8 +720,9 @@ cmd_digest = _trading_handlers.cmd_digest
 async def _run_digest(chat_id, settings, lang, *, status_msg=None, detail_limit=3) -> bool:
     loop = asyncio.get_event_loop()
     try:
-        top_symbols = await loop.run_in_executor(None, snap.top_symbols_by_market_cap, SCAN_CFG["top_n_symbols"])
-        symbols = [symbol for symbol in _scan_symbols(top_symbols) if st.user_accepts_symbol(int(chat_id), symbol)]
+        symbols = await loop.run_in_executor(None, lambda: [
+            symbol for symbol in SIGNAL_SYMBOLS if st.user_accepts_symbol(int(chat_id), symbol)
+        ])
         results = await loop.run_in_executor(
             None,
             lambda: sc.scan_all(
@@ -888,11 +881,8 @@ async def _deliver_localized(kind: str, key: str, cooldown_seconds: int, render,
 
 
 async def _broadcast_personal(render, alert: dict | None = None) -> None:
-    """Deliver only listings that belong to the selected capitalization universe."""
-    if not alert:
-        return
-    allowed = await asyncio.to_thread(snap.top_symbols_by_market_cap, 100)
-    if alert.get('symbol') not in allowed:
+    """Deliver listing notices only for the same markets as new setups."""
+    if not alert or profile_for(alert.get("symbol")) is None:
         return
     signal_id = None
     saved = False

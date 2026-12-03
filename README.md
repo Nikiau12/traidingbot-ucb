@@ -21,7 +21,7 @@ subscription access into one Telegram-native workflow.
 
 A user can:
 
-- scan BingX USDT futures available among the global top 100 coins by market capitalization;
+- scan BingX USDT perpetuals for BTC, ETH, SOL, DOT and SUI;
 - save several coin groups for both the signal feed and new-signal notifications;
 - connect personal read-only BingX keys and size positions from the current futures balance;
 - request a plan for a specific USDT pair;
@@ -50,8 +50,17 @@ The public production entry point is
 - `/scan` reviews the configured market universe and ranks actionable setups.
 - `/digest` returns a compact market overview.
 - `/account` opens the account summary and Mini App; `/settings` remains an alias. `/set` edits calculation preferences.
-- Automatic workers monitor priority markets, broader market conditions, and
-  new BingX listings.
+- Automatic workers scan the same enabled markets and track previously issued
+  trades independently of the current list.
+
+New signals use the explicit registry in `miniapp/signal_markets.py`. The
+scanner, manual commands and Mini App share it. BTC, ETH and SOL keep their
+existing 1D/4H group rules; DOT and SUI use the frozen BingX comparison's L1
+rule (relative strength versus BTC and two 4H closes beyond the daily level).
+The L1 rule had a positive result on a small historical sample with verified
+funding; future profitability is not established. Adding a pair requires an
+explicit profile in the registry and a test of its path through the scanner
+and `/plan`. Historical trade state and links are not rewritten.
 
 ### Telegram Mini App
 
@@ -323,13 +332,13 @@ reviewed exact BingX contracts. Review sources and deliberately pending mappings
 are recorded in `trading/asset_group_extensions.json`. `group_catalog.py`
 validates scanner/server membership; Node tests check browser parity. Numerical
 contract prefixes are never stripped and prices are never rescaled by grouping.
-The current 16 groups, entry/exit thresholds, top-100-cap selection and existing
-trades are unchanged. Classification does not certify liquidity or profitability.
+The 16-group catalog remains available to classify history and research. The
+new-signal allowlist is separate; membership in a group does not enable every
+member for new signals. Classification does not certify liquidity or profitability.
 
-Research files are not edited to add runtime coins. Existing instruments still
-use the frozen candidate implementation and decision identity. The extension
-adapter mirrors the same decision rules with parity tests and shares the frozen
-indicator/price-geometry functions. New signals record the catalog version/hash.
+Research files are not edited to add runtime coins. Current-group profiles keep
+their existing decision identity and catalog version/hash. The DOT/SUI profile
+records its own version and decision identity while sharing the frozen rule.
 
 Group snapshots fetch fresh contract/ticker data, then reuse closed-4H history
 within the same decision window. Complete UTC days supply the 1D context; there

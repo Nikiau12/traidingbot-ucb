@@ -269,6 +269,8 @@ const demoCopy={
 };
 const demoStrings=['demoReadOnly','demoBalanceNote','demoKeyHelp','demoConnect','demoManage','demoDisconnect','demoFailed','demoStale','demoUnavailable'];
 for(const [lang,values] of Object.entries(demoCopy))demoStrings.forEach((key,i)=>translations[lang][key]=values[i]);
+const marketSignalsCopy={en:'SIGNALS BY MARKET',ru:'СИГНАЛЫ ПО МОНЕТАМ',de:'SIGNALE NACH MARKT',fr:'SIGNAUX PAR MARCHÉ',es:'SEÑALES POR MERCADO'};
+for(const [lang,label] of Object.entries(marketSignalsCopy))translations[lang].activeMarketSignals=label;
 const demoAccountPath='/api/bingx-demo-account';
 let demoAccount=null,demoAction='',demoError='';
 let settingsDirty=false,settingsBusy=false,balanceBusy=false;
@@ -538,7 +540,21 @@ function emptySignals(filterOnly){
   return `<div class="empty-state"><p>${escapeHtml(reason)}</p><p>${escapeHtml(lastScanLine())}</p>${action}</div>`;
 }
 
-const BASE_OVERVIEW_SYMBOLS=['BTC_USDT','ETH_USDT','SOL_USDT'];
+function activeMarketSymbols(){
+  return Array.isArray(profile?.signal_markets)
+    ? [...new Set(profile.signal_markets.filter(symbol=>typeof symbol==='string'&&/^[A-Z0-9]{1,20}_USDT$/.test(symbol)))]
+    : [];
+}
+
+function activeMarketGroups(){
+  const grouped=new Map();
+  for(const symbol of activeMarketSymbols()){
+    const id=AssetGroups.classify(symbol);
+    if(!grouped.has(id))grouped.set(id,[]);
+    grouped.get(id).push(coinBase(symbol));
+  }
+  return grouped;
+}
 const ACTIVE_SETUP_MAX_AGE_MS=12*60*60*1000;
 
 function latestMajorSignal(symbol,{activeOnly=false}={}){
@@ -552,11 +568,11 @@ function latestMajorSignal(symbol,{activeOnly=false}={}){
 }
 
 function preferredSignal(){
-  for(const symbol of BASE_OVERVIEW_SYMBOLS){
+  for(const symbol of activeMarketSymbols()){
     const signal=latestMajorSignal(symbol,{activeOnly:true});
     if(signal)return signal;
   }
-  return signals.find(isOpenSetup)||null;
+  return null;
 }
 
 function chartContext(){
@@ -587,7 +603,7 @@ function syncChartIdentity(symbol){
 function renderMajorMarkets(){
   const list=$('#major-market-list');
   if(!list)return;
-  list.innerHTML=BASE_OVERVIEW_SYMBOLS.map(symbol=>{
+  list.innerHTML=activeMarketSymbols().map(symbol=>{
     const signal=latestMajorSignal(symbol,{activeOnly:true});
     const content=signal
       ? `<span class="side ${String(signal.side).toLowerCase()}">${escapeHtml(String(signal.side).toUpperCase())}</span><b>${escapeHtml(rewardRisk(signal))}</b><small>${escapeHtml(signalAge(signal))}</small>`
@@ -598,29 +614,11 @@ function renderMajorMarkets(){
   hydrateCoinIcons(list);
 }
 
-function overviewSymbols(){
-  const symbols=[];
-  BASE_OVERVIEW_SYMBOLS.forEach(symbol=>{if(!symbols.includes(symbol))symbols.push(symbol);});
-  if(isUsdtPair(overviewSymbol)&&!symbols.includes(overviewSymbol))symbols.push(overviewSymbol);
-  signals.forEach(signal=>{
-    const symbol=String(signal.symbol||'').toUpperCase();
-    if(symbols.length>=8||!isUsdtPair(symbol)||symbols.includes(symbol))return;
-    symbols.push(symbol);
-  });
-  return symbols.slice(0,8);
-}
-
-function syncSymbolPicker(){
-  const picker=$('#symbol-picker');
-  if(!picker)return;
-  const symbols=overviewSymbols();
-  if(!symbols.includes(overviewSymbol))overviewSymbol=symbols[0];
-  picker.innerHTML=symbols.map(symbol=>`<button type="button" data-symbol="${escapeHtml(symbol)}" class="${symbol===overviewSymbol?'selected':''}">${escapeHtml(coinBase(symbol))}</button>`).join('');
-}
-
 function renderSignalFilters(shown){
   const picker=$('#signal-group');
-  const options=[['ALL',tr('allGroups')],...AssetGroups.groups.map(g=>[g.id,AssetGroups.label(g.id,language)]),['ungrouped',AssetGroups.label('ungrouped',language)]];
+  const options=[['ALL',tr('allGroups')],...[...activeMarketGroups()].map(([id,members])=>[
+    id,members.length>1?`${AssetGroups.label(id,language)} · ${members.join(', ')}`:AssetGroups.label(id,language)
+  ])];
   picker.innerHTML=options.map(([id,label])=>`<label><input type="checkbox" data-group-id="${id}" ${((id==='ALL'&&activeGroups===null)||(id!=='ALL'&&activeGroups?.includes(id)))?'checked':''} ${groupBusy?'disabled':''}><span>${escapeHtml(label)}</span></label>`).join('');
   const reset=$('#reset-signal-filters');
   reset.hidden=activeGroups===null&&activeFilter==='ALL';reset.disabled=groupBusy;
@@ -638,7 +636,6 @@ function renderSignals(){
   renderSignalFilters(filtered.length);
   const history=$('#signal-history');
   if(history)history.innerHTML=filtered.length?filtered.map(signalCard).join(''):emptySignals(filterOnly);
-  syncSymbolPicker();
   hydrateCoinIcons();
 }
 
@@ -1025,8 +1022,6 @@ $('#signal-group').addEventListener('change',event=>{
   saveGroups([...selected]);
 });
 $('#reset-signal-filters').addEventListener('click',()=>{activeFilter='ALL';saveGroups(null)});
-const symbolPicker=$('#symbol-picker');
-if(symbolPicker)symbolPicker.addEventListener('click',async event=>{const button=event.target.closest('button[data-symbol]');if(!button)return;overviewSymbol=button.dataset.symbol;document.querySelectorAll('#symbol-picker button').forEach(item=>item.classList.toggle('selected',item===button));await loadHomeChart()});
 document.querySelectorAll('#overview-timeframe button').forEach(button=>button.addEventListener('click',async()=>{overviewTimeframe=button.dataset.timeframe;document.querySelectorAll('#overview-timeframe button').forEach(item=>item.classList.toggle('selected',item===button));await loadHomeChart()}));
 document.querySelectorAll('#detail-timeframe button').forEach(button=>button.addEventListener('click',async()=>{detailTimeframe=button.dataset.timeframe;document.querySelectorAll('#detail-timeframe button').forEach(item=>item.classList.toggle('selected',item===button));await loadHomeChart()}));
 ['#signal-preview','#signal-history','#overview-view'].forEach(selector=>{
@@ -1267,7 +1262,7 @@ function renderAccount(){
   $('#account-connect').textContent=tr(accountBusy?'connectingAccount':'connectAccount');
   $('#manual-deposit-field').hidden=connected;
   $('#deposit-input').disabled=connected;
-  const groups=profile.signal_groups;
+  const groups=profile.signal_groups?.filter(id=>activeMarketGroups().has(id))??null;
   $('#account-group-summary').textContent=groups==null?tr('allGroups'):groups.length?tr('selectedGroupCount').replace('{count}',groups.length):tr('noGroupsSelected');
   renderSettingsStatus();renderRiskBudget();
 }

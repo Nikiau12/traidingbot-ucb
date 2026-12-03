@@ -120,7 +120,7 @@ def test_scanner_save_rechecks_under_transaction_lock(monkeypatch):
     monkeypatch.setattr(state, "DATABASE_URL", "postgresql://test")
     monkeypatch.setattr(state.psycopg, "connect", lambda _url: connection)
 
-    assert state.save_signal(_scanner_plan(), "LTC_USDT", "SHORT", 0.83) is None
+    assert state.save_signal({**_scanner_plan(), "symbol": "SOL_USDT"}, "SOL_USDT", "SHORT", 0.83) is None
     assert "pg_advisory_xact_lock" in connection.calls[0][0]
     assert not any("INSERT INTO signals" in query for query, _ in connection.calls)
 
@@ -133,7 +133,7 @@ def test_scanner_can_save_distinct_setup_after_terminal_trade(monkeypatch):
     monkeypatch.setattr(state, "DATABASE_URL", "postgresql://test")
     monkeypatch.setattr(state.psycopg, "connect", lambda _url: connection)
 
-    assert state.save_signal(_scanner_plan(), "LTC_USDT", "SHORT", 0.83) == 9
+    assert state.save_signal({**_scanner_plan(), "symbol": "SOL_USDT"}, "SOL_USDT", "SHORT", 0.83) == 9
     assert any("INSERT INTO signals" in query for query, _ in connection.calls)
 
 
@@ -141,11 +141,12 @@ def test_scanner_budget_is_atomic_and_does_not_limit_manual_lookups(monkeypatch)
     connection = _ScannerConnection([], budget=(7, 1))
     monkeypatch.setattr(state, "DATABASE_URL", "postgresql://test")
     monkeypatch.setattr(state.psycopg, "connect", lambda _url: connection)
-    assert state.save_signal(_scanner_plan(), "LTC_USDT", "SHORT", 0.8) is None
+    plan = {**_scanner_plan(), "symbol": "SOL_USDT"}
+    assert state.save_signal(plan, "SOL_USDT", "SHORT", 0.8) is None
     assert any("pg_advisory_xact_lock" in query for query, _ in connection.calls)
     assert not any("INSERT INTO signals" in query for query, _ in connection.calls)
     connection.calls.clear()
-    assert state.save_signal(_scanner_plan(), "LTC_USDT", "SHORT", 0.8, source="manual") == 9
+    assert state.save_signal(plan, "SOL_USDT", "SHORT", 0.8, source="manual") == 9
 
 
 def test_scanner_budget_enforces_two_per_4h_block(monkeypatch):
@@ -156,7 +157,7 @@ def test_scanner_budget_enforces_two_per_4h_block(monkeypatch):
     monkeypatch.setattr(state.time, "time", lambda: ordinary_block)
     monkeypatch.setattr(state, "DATABASE_URL", "postgresql://test")
     monkeypatch.setattr(state.psycopg, "connect", lambda _url: connection)
-    assert state.save_signal(_scanner_plan(), "LTC_USDT", "SHORT", 0.8) is None
+    assert state.save_signal({**_scanner_plan(), "symbol": "SOL_USDT"}, "SOL_USDT", "SHORT", 0.8) is None
     assert not any("INSERT INTO signals" in query for query, _ in connection.calls)
 
 
@@ -167,8 +168,17 @@ def test_scanner_can_publish_fifth_distinct_idea_in_final_utc_block(monkeypatch)
     monkeypatch.setattr(state.time, "time", lambda: final_block)
     monkeypatch.setattr(state, "DATABASE_URL", "postgresql://test")
     monkeypatch.setattr(state.psycopg, "connect", lambda _url: connection)
-    assert state.save_signal(_scanner_plan(), "LTC_USDT", "SHORT", 0.8) == 9
+    assert state.save_signal({**_scanner_plan(), "symbol": "SOL_USDT"}, "SOL_USDT", "SHORT", 0.8) == 9
     assert any("INSERT INTO signals" in query for query, _ in connection.calls)
+
+
+def test_excluded_market_cannot_be_saved_as_a_new_signal_or_listing(monkeypatch):
+    connection = _ScannerConnection([])
+    monkeypatch.setattr(state, "DATABASE_URL", "postgresql://test")
+    monkeypatch.setattr(state.psycopg, "connect", lambda _url: connection)
+    assert state.save_signal(_scanner_plan(), "LTC_USDT", "SHORT", 0.83) is None
+    assert state.save_alert_signal("LTC_USDT", "LONG", 0, source="listing") is None
+    assert not connection.calls
 
 
 def test_final_utc_block_can_use_remaining_daily_capacity_without_exceeding_seven():

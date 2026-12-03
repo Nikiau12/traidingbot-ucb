@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from trading import group_plan as group
+from trading import active_plan, group_plan as group
 from trading import signal_updates as lifecycle
 from trading import state
 from trading.group_labels import strategy_notice
@@ -169,12 +169,33 @@ def test_disclosure_and_stop_entry_are_present_in_all_telegram_formats(market, l
     assert strategy_notice(legacy,lang)==""
 
 
-@pytest.mark.parametrize("symbol", ["BTC_USDT", "AVAX_USDT", "1000SHIB_USDT"])
+@pytest.mark.parametrize("symbol", ["BTC_USDT", "ETH_USDT", "SOL_USDT", "DOT_USDT", "SUI_USDT"])
 def test_scanner_and_manual_command_use_same_adapter(market, monkeypatch, symbol):
     import test_user_journey_e2e as journey
     bot=journey.bot
-    assert bot.core_plan is group and bot.sc.core is group
-    monkeypatch.setattr(bot.snap,"top_symbols_by_market_cap",lambda *_:[symbol])
+    assert bot.core_plan is active_plan and bot.sc.core is active_plan
+    monkeypatch.setattr(bot.snap,"top_symbols_by_market_cap",lambda *_:pytest.fail("The active list is fixed"))
+    if symbol in {"DOT_USDT", "SUI_USDT"}:
+        from evaluation import sector_entries as entries
+        from trading.analytics.structure import Bar
+
+        previous_day = Bar(AS_OF-2*86400, 95, 100, 94, 98, 1)
+        latest_day = Bar(AS_OF-86400, 98, 102, 97, 101, 1)
+        early = Bar(AS_OF-3*group.FOUR_HOURS, 99, 99.5, 98.5, 99, 1)
+        past = Bar(AS_OF-2*group.FOUR_HOURS, 99.5, 100.5, 99, 100.25, 1)
+        last = Bar(AS_OF-group.FOUR_HOURS, 100, 101.2, 99.9, 101, 1)
+        monkeypatch.setattr(group, "history", lambda pair, *_args: [last] if pair == symbol else [early])
+
+        def features(bars, _as_of):
+            if bars == [early]:
+                return {"daily": [previous_day]*11}
+            return {"bars": [early, past, last], "h": {"atr": [2.]}, "d": {},
+                    "daily": [previous_day]*10+[latest_day], "return20": .08, "regime": "up"}
+
+        monkeypatch.setattr(entries, "features", features)
+        monkeypatch.setattr(group, "candidate", lambda *_args, **_kwargs: pytest.fail("No old L1 fallback"))
+        # Fixed comparison levels for this closed-bar fixture at a 0.01 tick.
+        expected = {"entry": 101.22, "stop": 98.22, "tp1": 105.72, "tp2": 110.22}
     monkeypatch.setattr(bot.st,"user_accepts_symbol",lambda *_:True)
     monkeypatch.setattr(bot.snap,"build_group_snapshot",lambda symbol: snapshot(symbol))
     scan=bot.sc.scan_symbol(symbol,300,2,10,"cross")
@@ -193,10 +214,38 @@ def test_scanner_and_manual_command_use_same_adapter(market, monkeypatch, symbol
     asyncio.run(bot.cmd_plan(message))
     assert saved and saved[0]["strategy"]["decision_key"]==scan["strategy"]["decision_key"]
     assert saved[0]["strategy"]["family"]==scan["strategy"]["family"]
+    if symbol in {"DOT_USDT", "SUI_USDT"}:
+        assert saved[0]["strategy"]["version"]==active_plan.L1_VERSION
+        assert saved[0]["strategy"]["family"]=="btc_relative_two_close_confirmation"
+        assert saved[0]["primary"]["entry"]==expected["entry"]
+        assert saved[0]["primary"]["stop"]==expected["stop"]
+        assert [leg["price"] for leg in saved[0]["primary"]["tps"]]==[expected["tp1"], expected["tp2"]]
+        assert saved[0]["strategy"]["max_holding_seconds"]==96*3600
     assert scan["strategy"]["execution_checks"]["scanner_precheck_only"] is True
     assert "scanner_precheck_only" not in saved[0]["strategy"]["execution_checks"]
     assert "Экспериментальная стратегия" in message.replies[0].text
     assert "#700" in message.replies[0].text
+
+
+@pytest.mark.parametrize("symbol", ["ADA_USDT", "BNB_USDT", "XRP_USDT", "1000SHIB_USDT"])
+def test_excluded_pair_stops_before_market_data_scan_or_plan(market, monkeypatch, symbol):
+    import test_user_journey_e2e as journey
+    bot = journey.bot
+    monkeypatch.setattr(bot.snap, "build_group_snapshot", lambda *_: pytest.fail("Outside the active list"))
+    monkeypatch.setattr(bot.snap, "cached_futures_all_tickers", lambda: pytest.fail("Nothing to scan"))
+    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda *_: pytest.fail("No ranking fallback"))
+    monkeypatch.setattr(bot.st, "get_user_settings", lambda *_: {"deposit": 300, "risk_pct": 2, "lev": 10, "margin": "cross"})
+    monkeypatch.setattr(bot.st, "save_signal", lambda *_args, **_kwargs: pytest.fail("Outside the active list"))
+    monkeypatch.setattr(bot, "debit_trial", lambda *_: pytest.fail("No trial usage on rejected symbol"))
+    monkeypatch.setattr(bot, "require_deposit", lambda _message: asyncio.sleep(0, result=True))
+    monkeypatch.setattr(bot, "is_admin", lambda *_: True)
+    monkeypatch.setattr(bot, "get_lang", lambda *_: "ru")
+    message = journey.FakeMessage("/plan " + symbol)
+    asyncio.run(bot.cmd_plan(message))
+    assert "BTC, ETH, SOL, DOT, SUI" in message.replies[0].text
+    assert bot.sc.scan_symbol(symbol, 300, 2, 10, "cross")["reasons"] == ["outside_active_markets"]
+    assert bot.sc.scan_all([symbol], deposit=300, risk_pct=2, lev=10, margin="cross") == []
+    assert asyncio.run(bot._save_plan_signal({"symbol": symbol}, symbol, "long", 1, source="manual")) is None
 
 
 def test_failed_group_persistence_does_not_issue_an_untracked_plan_or_debit_trial(market, monkeypatch):

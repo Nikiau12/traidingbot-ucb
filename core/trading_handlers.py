@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from aiogram import Router, types
 from aiogram.filters import Command
+from miniapp.signal_markets import SIGNAL_SYMBOLS, profile_for
 
 
 def bind_trading_handlers(router: Router, services) -> SimpleNamespace:
@@ -53,12 +54,11 @@ def bind_trading_handlers(router: Router, services) -> SimpleNamespace:
             await message.reply(services._t(lang, "plan_usage"), parse_mode="HTML")
             return
 
-        try:
-            allowed = await asyncio.to_thread(services.snap.top_symbols_by_market_cap, 100)
-        except Exception:
-            await message.reply(services.personal_text(lang, 'universe_unavailable'))
+        if profile_for(symbol) is None:
+            await message.reply(services.personal_text(lang, 'outside_active_markets') + " "
+                                + ", ".join(pair.split("_", 1)[0] for pair in SIGNAL_SYMBOLS) + ".")
             return
-        if symbol not in allowed or not services.st.user_accepts_symbol(uid, symbol):
+        if not services.st.user_accepts_symbol(uid, symbol):
             await message.reply(services.personal_text(lang, 'outside_selection'))
             return
         status_msg = await message.reply(services._t(lang, "plan_loading", symbol=html.escape(symbol)), parse_mode="HTML")
@@ -199,12 +199,13 @@ def bind_trading_handlers(router: Router, services) -> SimpleNamespace:
         deposit = settings["deposit"]
 
         status_msg = await message.reply(
-            services._t(lang, "scan_starting", top_n=services.SCAN_CFG["top_n_symbols"]), parse_mode="HTML"
+            services._t(lang, "scan_starting"), parse_mode="HTML"
         )
         loop = asyncio.get_event_loop()
         try:
-            top_symbols = await loop.run_in_executor(None, services.snap.top_symbols_by_market_cap, services.SCAN_CFG["top_n_symbols"])
-            symbols = [s for s in services._scan_symbols(top_symbols) if services.st.user_accepts_symbol(uid, s)]
+            symbols = await loop.run_in_executor(None, lambda: [
+                symbol for symbol in SIGNAL_SYMBOLS if services.st.user_accepts_symbol(uid, symbol)
+            ])
             results = await loop.run_in_executor(
                 None,
                 lambda: services.sc.scan_all(

@@ -166,7 +166,6 @@ def database(monkeypatch):
     monkeypatch.setattr(state,'DATABASE_URL',dsn)
     monkeypatch.setattr(app,'DATABASE_URL',dsn)
     monkeypatch.setenv('BINGX_CREDENTIALS_KEY',Fernet.generate_key().decode())
-    monkeypatch.setattr(app.universe,'top_symbols',lambda n=100:['BTC_USDT','ETH_USDT','SOL_USDT'])
     try:
         with psycopg.connect(dsn) as c:
             for uid in (1,2):
@@ -313,12 +312,11 @@ def test_group_preference_persists_and_filters_api_before_history_limit(database
     assert client.get('/api/signals').json()
 
 
-def test_active_trade_survives_group_change_and_capitalization_outage(database,monkeypatch):
-    sid=seed_signal(database)
+def test_active_historical_trade_survives_new_allowlist_and_group_change(database,monkeypatch):
+    sid=seed_signal(database,'HBAR_USDT')
     client=api_for(monkeypatch,1)
     assert client.patch(f'/api/signals/{sid}/tracking',json={'active':True}).status_code==200
     client.patch('/api/settings',json={'signal_groups':[]})
-    monkeypatch.setattr(app.universe,'top_symbols',lambda:(_ for _ in ()).throw(universe.UniverseUnavailable()))
     signals=client.get('/api/signals').json()
     assert len(signals)==1 and signals[0]['id']==sid and signals[0]['tracking_status']=='active'
     assert client.patch(f'/api/signals/{sid}/tracking',json={'active':False}).status_code==200

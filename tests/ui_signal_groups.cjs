@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const origin=process.env.UI_TEST_URL||'http://127.0.0.1:8769';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Local server only');
-const profile={first_name:'Demo',language:'ru',deposit:400,risk_pct:1,leverage:10,margin:'cross',trial_left:5,trial_total:5,has_paid_access:false,signal_groups:null,bingx_account:{connected:false}};
+const profile={first_name:'Demo',language:'ru',deposit:400,risk_pct:1,leverage:10,margin:'cross',trial_left:5,trial_total:5,has_paid_access:false,signal_groups:null,bingx_account:{connected:false},signal_markets:['BTC_USDT','ETH_USDT','SOL_USDT','DOT_USDT','SUI_USDT']};
 const feed=['BTC_USDT','ETH_USDT','SOL_USDT'].map((symbol,i)=>({id:i+1,symbol,side:'LONG',source:'scanner',entry:100,price:100,stop:97,tp1:103,tp2:106,confidence:.8,timeframe:'4h',trade_status:'active',tracking_status:'none',created_at:new Date().toISOString()}));
 const group=s=>({BTC_USDT:'core_btc',ETH_USDT:'core_eth',SOL_USDT:'core_sol'})[s.symbol];
 const visible=()=>feed.filter(s=>s.tracking_status==='active'||profile.signal_groups===null||profile.signal_groups.includes(group(s)));
@@ -43,7 +43,8 @@ const visible=()=>feed.filter(s=>s.tracking_status==='active'||profile.signal_gr
   assert.equal(await page.locator('#signal-history .trade-state').count(),0,'market entry does not mean this user entered');
   assert.equal(await page.locator('[data-filter=SCALP],[data-filter=SMC]').count(),0);
   await page.click('.signal-group-field summary');
-  assert.equal(await page.locator('#signal-group input').count(),18);
+  assert.equal(await page.locator('#signal-group input').count(),5);
+  assert.match(await page.locator('#signal-group label').last().textContent(),/DOT, SUI/);
   await page.check('[data-group-id=core_btc]');
   await page.waitForFunction(()=>document.querySelectorAll('#signal-history .signal-row').length===1);
   await page.check('[data-group-id=core_eth]');

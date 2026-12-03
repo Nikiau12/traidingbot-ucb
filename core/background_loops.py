@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
+from miniapp.signal_markets import SIGNAL_SYMBOLS, profile_for
 from trading.scan_diagnostics import summarize_scan
 from trading import group_shadow
 
@@ -54,7 +55,7 @@ def bind_background_loops(services) -> SimpleNamespace:
             await asyncio.sleep(30)
 
     async def plan_scanner_loop():
-        """Continuously rotate through the top-cap universe in bounded batches.
+        """Continuously scan the selected markets in bounded batches.
 
         The worker stays active between 4H closes. Each batch re-evaluates its
         markets against the most recent *closed* 4H/1D candles and live ticker;
@@ -83,12 +84,7 @@ def bind_background_loops(services) -> SimpleNamespace:
                         services.refresh_recipients()
                         last_recipient_refresh = scan_started_at
                     loop = asyncio.get_running_loop()
-                    universe = await loop.run_in_executor(
-                        None, services.snap.top_symbols_by_market_cap, services.SCAN_CFG["top_n_symbols"]
-                    )
-                    symbols = services._scan_symbols(universe)
-                    if not symbols:
-                        raise ValueError("empty_capitalization_universe")
+                    symbols = list(SIGNAL_SYMBOLS)
                     cursor %= len(symbols)
                     batch = symbols[cursor:cursor + batch_size]
                     cursor = 0 if cursor + len(batch) >= len(symbols) else cursor + len(batch)
@@ -391,9 +387,12 @@ def bind_background_loops(services) -> SimpleNamespace:
         while True:
             try:
                 for item in (await services.listing_watcher.check_new_announcements())[:10]:
-                    symbol = item["symbols"][0] if item.get("symbols") else ""
-                    coin_info = await services.coin_info_svc.get_coin_info(symbol) if symbol else {}
+                    symbol = next((name for name in (item.get("symbols") or ())
+                                   if profile_for(services._listing_symbol(name)) is not None), None)
+                    if symbol is None:
+                        continue
                     listing_symbol = services._listing_symbol(symbol)
+                    coin_info = await services.coin_info_svc.get_coin_info(symbol)
                     announcement = item
                     details = coin_info
                     await services._broadcast_personal(
@@ -410,8 +409,10 @@ def bind_background_loops(services) -> SimpleNamespace:
                     )
                     await asyncio.sleep(0.2)
                 for symbol in (await services.listing_watcher.check_new_markets(services.exchange))[:20]:
-                    coin_info = await services.coin_info_svc.get_coin_info(symbol)
                     listing_symbol = services._listing_symbol(symbol)
+                    if profile_for(listing_symbol) is None:
+                        continue
+                    coin_info = await services.coin_info_svc.get_coin_info(symbol)
                     market = symbol
                     details = coin_info
                     await services._broadcast_personal(
