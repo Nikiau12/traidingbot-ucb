@@ -161,12 +161,12 @@ def main():
     parser.add_argument("--hours", type=int, default=24)
     args = parser.parse_args()
     if args.live_universe or args.dry_scan:
-        from miniapp.universe import top_symbols
-        symbols = top_symbols()
+        from miniapp.signal_markets import SIGNAL_SYMBOLS
+        symbols = list(SIGNAL_SYMBOLS)
         if args.dry_scan:
-            from trading import scanner, group_plan
+            from trading import scanner, active_plan
             results = scanner.scan_all(symbols, deposit=1000, risk_pct=2, lev=10, margin="cross", workers=2)
-            summary, _ = summarize_scan(symbols, results, strategy_version=group_plan.VERSION)
+            summary, _ = summarize_scan(symbols, results, strategy_version=active_plan.VERSION)
             print(json.dumps({"mode": "dry_scan_no_persistence_or_delivery", **summary}, ensure_ascii=False, indent=2))
         else:
             print(json.dumps(coverage(symbols), ensure_ascii=False, indent=2))

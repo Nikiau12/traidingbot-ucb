@@ -48,9 +48,9 @@ except ImportError:
     )
 
 try:
-    from . import bingx_account as accounts, bingx_demo, tracking, groups, universe
+    from . import bingx_account as accounts, bingx_demo, tracking, groups, signal_markets
 except ImportError:
-    import bingx_account as accounts, bingx_demo, tracking, groups, universe
+    import bingx_account as accounts, bingx_demo, tracking, groups, signal_markets
 
 logger = logging.getLogger("ucb.miniapp")
 
@@ -514,6 +514,7 @@ def demo_profile(user: dict) -> dict:
         "language": normalize_language(user.get("language_code")),
         "deposit": 400.0,
         "signal_groups": None,
+        "signal_markets": list(signal_markets.SIGNAL_SYMBOLS),
         "bingx_account": {"connected": False},
         "risk_pct": 1.0,
         "leverage": 10.0,
@@ -765,6 +766,7 @@ def me(x_telegram_init_data: str = Header(default="")):
     return {
         "telegram_user_id": user_id,
         "signal_groups": selected_groups,
+        "signal_markets": list(signal_markets.SIGNAL_SYMBOLS),
         "bingx_account": {**account, "unavailable": balance_unavailable},
         "first_name": user.get("first_name", "Trader"),
         "language": row[0],
@@ -1047,11 +1049,7 @@ def signals(
             "leverage": float(profile_row[2]),
         }
         selected_groups = groups.load_groups(connection, user_id)
-        try:
-            symbols = [symbol for symbol in universe.top_symbols() if groups.matches(symbol, selected_groups)]
-        except universe.UniverseUnavailable:
-            # Keep existing trades available during a ranking outage.
-            symbols = []
+        symbols = signal_markets.symbols_for_groups(selected_groups)
         cursor.execute("SELECT signal_id,status,execution_state FROM user_trade_tracking WHERE telegram_user_id=%s", (user_id,))
         tracking_rows = cursor.fetchall()
         tracking_by_id = {int(r[0]): {'tracking_status': r[1], 'execution_state': r[2]} for r in tracking_rows}

@@ -23,6 +23,7 @@ bot_config.DATABASE_URL = ""
 import bot_mexc as bot  # noqa: E402
 from core.access_manager import AccessManager  # noqa: E402
 from miniapp import app as miniapp  # noqa: E402
+from miniapp.signal_markets import SIGNAL_SYMBOLS, symbols_for_groups  # noqa: E402
 
 
 class FakeSentMessage:
@@ -114,10 +115,10 @@ def _actionable_plan():
     }
 
 
-def test_scan_does_not_inject_coins_outside_the_capitalization_universe():
-    assert bot._scan_symbols(["XRP_USDT", "BTC_USDT", "DOGE_USDT", "XRP_USDT"]) == [
-        "XRP_USDT", "BTC_USDT", "DOGE_USDT",
-    ]
+def test_five_markets_do_not_restore_other_members_of_an_enabled_group():
+    assert SIGNAL_SYMBOLS == ("BTC_USDT", "ETH_USDT", "SOL_USDT", "DOT_USDT", "SUI_USDT")
+    assert symbols_for_groups(["l1", "meme"]) == ["DOT_USDT", "SUI_USDT"]
+    assert symbols_for_groups([]) == []
 
 
 def test_admin_access_bypass_can_exclude_one_exact_user(monkeypatch):
@@ -143,7 +144,7 @@ def test_complete_new_user_trial_and_payment_journey(monkeypatch, tmp_path):
     )
     manager.trial_cooldown_seconds = 0
 
-    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda _limit: ["BTC_USDT"])
+    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda _limit: pytest.fail("No cap ranking"))
     monkeypatch.setattr(bot.st, "refresh_user_balance", lambda _uid: None)
     monkeypatch.setattr(bot.st, "user_accepts_symbol", lambda *_args: True)
     monkeypatch.setattr(bot, "access_manager", manager)
@@ -577,18 +578,17 @@ def test_extracted_plan_scanner_revisits_markets_without_an_hour_gate(monkeypatc
     monkeypatch.setattr(background_loops.asyncio, "sleep", no_wait)
     monkeypatch.setattr(bot, "refresh_recipients", lambda: calls.append("recipients"))
     monkeypatch.setattr(bot.st, "scanner_budget_counts", lambda *_args, **_kwargs: (0, 0))
-    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda _limit: ["BTC_USDT"])
-    monkeypatch.setattr(bot, "_scan_symbols", lambda symbols: symbols)
+    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda _limit: pytest.fail("No cap ranking"))
     monkeypatch.setattr(bot.sc, "scan_all", lambda symbols, **_kwargs: scans.append(symbols) or [])
     monkeypatch.setattr(bot.st, "record_runtime_health", record)
 
     asyncio.run(bot.plan_scanner_loop())
-    assert scans == [["BTC_USDT"], ["BTC_USDT"]]
+    assert scans == [list(SIGNAL_SYMBOLS), list(SIGNAL_SYMBOLS)]
     assert calls[0] == "recipients"
     assert calls[1][0] == "plan_scanner"
     assert calls[1][1]["success"] is False  # A requested coin returned no result.
-    assert calls[1][1]["details"]["failed"] == 1
-    assert calls[1][1]["details"]["requested"] == 1
+    assert calls[1][1]["details"]["failed"] == 5
+    assert calls[1][1]["details"]["requested"] == 5
     assert calls[1][1]["details"]["alerts_sent"] == 0
     assert calls[1][1]["details"]["continuous_batch"] is True
 
@@ -601,7 +601,7 @@ def test_continuous_scanner_rotates_whole_universe_in_bounded_batches(monkeypatc
         def now(cls, tz=None):
             return datetime(2026, 11, 2, 15, 5, tzinfo=tz)
 
-    symbols = list(bot.core_plan.catalog()[1])[:17]
+    symbols = [f"FUTURE{i}_USDT" for i in range(17)]
     batches = []
     completed = []
 
@@ -617,8 +617,7 @@ def test_continuous_scanner_rotates_whole_universe_in_bounded_batches(monkeypatc
     monkeypatch.setattr(background_loops.asyncio, "sleep", no_wait)
     monkeypatch.setattr(bot, "refresh_recipients", lambda: None)
     monkeypatch.setattr(bot.st, "scanner_budget_counts", lambda *_args, **_kwargs: (0, 0))
-    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda _limit: symbols)
-    monkeypatch.setattr(bot, "_scan_symbols", lambda rows: rows)
+    monkeypatch.setattr(background_loops, "SIGNAL_SYMBOLS", tuple(symbols))
     monkeypatch.setattr(bot.sc, "scan_all", lambda rows, **_kwargs: batches.append(rows) or [])
     monkeypatch.setattr(bot.st, "record_runtime_health", record)
 
@@ -650,8 +649,6 @@ def test_extracted_plan_scanner_only_delivers_persisted_signal(monkeypatch, sign
     monkeypatch.setattr(background_loops, "datetime", FixedDatetime)
     monkeypatch.setattr(bot, "refresh_recipients", lambda: None)
     monkeypatch.setattr(bot.st, "scanner_budget_counts", lambda *_args, **_kwargs: (0, 0))
-    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda _limit: ["BTC_USDT"])
-    monkeypatch.setattr(bot, "_scan_symbols", lambda symbols: symbols)
     monkeypatch.setattr(bot.sc, "scan_all", lambda *_args, **_kwargs: [plan])
     monkeypatch.setattr(bot, "_rank_actionable_plans", lambda plans: plans)
     monkeypatch.setattr(bot, "_conf", lambda _plan: 0.8)
@@ -699,8 +696,6 @@ def test_scanner_delivers_unpriced_signal_with_zero_balance(monkeypatch, connect
     monkeypatch.setattr(background_loops, "datetime", FixedDatetime)
     monkeypatch.setattr(bot, "refresh_recipients", lambda: None)
     monkeypatch.setattr(bot.st, "scanner_budget_counts", lambda *_args, **_kwargs: (0, 0))
-    monkeypatch.setattr(bot.snap, "top_symbols_by_market_cap", lambda _limit: ["BTC_USDT"])
-    monkeypatch.setattr(bot, "_scan_symbols", lambda symbols: symbols)
     monkeypatch.setattr(bot.sc, "scan_all", lambda *_args, **_kwargs: [_actionable_plan()])
     monkeypatch.setattr(bot, "_rank_actionable_plans", lambda plans: plans)
     monkeypatch.setattr(bot, "_conf", lambda _plan: 0.8)

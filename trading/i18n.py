@@ -50,7 +50,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "   → переопределить параметры для одного запроса\n\n"
             "━━━━━━━━━━━━━━━━\n"
             "🔍 <b>СКАНИРОВАНИЕ</b>\n"
-            "/scan — скан топ-{top_n} монет (~2–4 мин)\n"
+            "/scan — проверка сетапов по выбранным монетам ({top_n} доступно)\n"
             "   → только сетапы выше порога уверенности\n\n"
             "📊 <b>ДАЙДЖЕСТ</b>\n"
             "/digest — полный обзор рынка прямо сейчас\n"
@@ -111,7 +111,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "<code>/plan ETH_USDT lev=20 risk=1</code> — разовые настройки\n\n"
             "Депозит берётся из сохранённых настроек. Изменить: <code>/set deposit=5000</code>"
         ),
-        "scan_starting":   "🔍 Сканирую топ-{top_n} монет (~2–4 мин)...",
+        "scan_starting":   "🔍 Проверяю выбранные монеты…",
         "scan_done":       "✅ Найдено {count} сетап(ов). Топ-{limit}:",
         "scan_done_one":   "✅ Найден {count} сетап.",
         "scan_none":       "🧊 Нет сетапов выше порога уверенности",
@@ -199,7 +199,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "   → override parameters for one request\n\n"
             "━━━━━━━━━━━━━━━━\n"
             "🔍 <b>SCAN</b>\n"
-            "/scan — scan top-{top_n} coins (~2–4 min)\n"
+            "/scan — scan selected coins ({top_n} available)\n"
             "   → shows only setups above confidence threshold\n\n"
             "📊 <b>DIGEST</b>\n"
             "/digest — full market overview right now\n"
@@ -260,7 +260,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "<code>/plan ETH_USDT lev=20 risk=1</code> — one-time settings\n\n"
             "Your saved deposit is always used. Change it with <code>/set deposit=5000</code>."
         ),
-        "scan_starting":   "🔍 Scanning top-{top_n} coins (~2–4 min)...",
+        "scan_starting":   "🔍 Scanning selected coins…",
         "scan_done":       "✅ Found {count} setup(s). Top {limit}:",
         "scan_done_one":   "✅ Found {count} setup.",
         "scan_none":       "🧊 No setups above confidence threshold",
@@ -347,7 +347,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "   → Parameter für eine Anfrage überschreiben\n\n"
             "━━━━━━━━━━━━━━━━\n"
             "🔍 <b>SCAN</b>\n"
-            "/scan — Top-{top_n} Coins scannen (~2–4 Min)\n"
+            "/scan — ausgewählte Coins scannen ({top_n} verfügbar)\n"
             "   → nur Setups über dem Konfidenzschwellenwert\n\n"
             "📊 <b>DIGEST</b>\n"
             "/digest — vollständige Marktübersicht jetzt\n"
@@ -408,7 +408,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "<code>/plan ETH_USDT lev=20 risk=1</code> — einmalige Einstellungen\n\n"
             "Das gespeicherte Kapital wird immer verwendet. Ändern: <code>/set deposit=5000</code>"
         ),
-        "scan_starting":   "🔍 Scanne Top-{top_n} Coins (~2–4 Min)...",
+        "scan_starting":   "🔍 Scanne ausgewählte Coins…",
         "scan_done":       "✅ {count} Setup(s) gefunden. Top {limit}:",
         "scan_done_one":   "✅ {count} Setup gefunden.",
         "scan_none":       "🧊 Keine Setups über dem Schwellenwert",
@@ -495,7 +495,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "   → remplacer les paramètres pour une requête\n\n"
             "━━━━━━━━━━━━━━━━\n"
             "🔍 <b>SCAN</b>\n"
-            "/scan — scanner le top {top_n} (~2–4 min)\n"
+            "/scan — scanner les monnaies sélectionnées ({top_n} disponibles)\n"
             "   → uniquement les setups au-dessus du seuil\n\n"
             "📊 <b>DIGEST</b>\n"
             "/digest — vue d'ensemble du marché maintenant\n"
@@ -556,7 +556,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "<code>/plan ETH_USDT lev=20 risk=1</code> — réglages temporaires\n\n"
             "Le dépôt enregistré est toujours utilisé. Modifier : <code>/set deposit=5000</code>"
         ),
-        "scan_starting":   "🔍 Scan du top {top_n} en cours (~2–4 min)...",
+        "scan_starting":   "🔍 Scan des monnaies sélectionnées…",
         "scan_done":       "✅ {count} setup(s) trouvé(s). Top {limit} :",
         "scan_done_one":   "✅ {count} setup trouvé.",
         "scan_none":       "🧊 Aucun setup au-dessus du seuil de confiance",
@@ -643,7 +643,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "   → reemplazar parámetros para una sola consulta\n\n"
             "━━━━━━━━━━━━━━━━\n"
             "🔍 <b>ESCANEO</b>\n"
-            "/scan — escanear top {top_n} monedas (~2–4 min)\n"
+            "/scan — escanear monedas seleccionadas ({top_n} disponibles)\n"
             "   → solo setups sobre el umbral de confianza\n\n"
             "📊 <b>DIGEST</b>\n"
             "/digest — resumen completo del mercado ahora\n"
@@ -704,7 +704,7 @@ STRINGS: dict[str, dict[str, Any]] = {
             "<code>/plan ETH_USDT lev=20 risk=1</code> — ajustes temporales\n\n"
             "Siempre se usa el depósito guardado. Cámbialo con <code>/set deposit=5000</code>."
         ),
-        "scan_starting":   "🔍 Escaneando top {top_n} monedas (~2–4 min)...",
+        "scan_starting":   "🔍 Escaneando las monedas seleccionadas…",
         "scan_done":       "✅ {count} setup(s) encontrado(s). Top {limit}:",
         "scan_done_one":   "✅ {count} setup encontrado.",
         "scan_none":       "🧊 Sin setups sobre el umbral de confianza",

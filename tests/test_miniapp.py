@@ -71,6 +71,7 @@ def test_demo_profile_and_signal_history_are_available(demo_client):
     assert profile.status_code == 200
     assert profile.json()["first_name"] == "Nikita"
     assert profile.json()["trial_left"] == 3
+    assert profile.json()["signal_markets"] == ["BTC_USDT", "ETH_USDT", "SOL_USDT", "DOT_USDT", "SUI_USDT"]
     assert signals.status_code == 200
     assert {item["symbol"] for item in signals.json()} == {
         "BTC_USDT",
@@ -151,6 +152,7 @@ def test_requested_old_signal_is_added_only_through_user_access(
             elif "SELECT deposit, risk_pct, leverage" in query:
                 self.one = (400, 1, 10)
             elif query == miniapp.TRIAL_SIGNALS_SQL:
+                assert params[1] == ["BTC_USDT", "ETH_USDT", "SOL_USDT", "DOT_USDT", "SUI_USDT"]
                 self.many = [recent]
             elif query == miniapp.REQUESTED_SIGNAL_SQL:
                 self.requested_params = params
@@ -186,7 +188,6 @@ def test_requested_old_signal_is_added_only_through_user_access(
     monkeypatch.setattr(miniapp, "require_database", lambda _data: None)
     monkeypatch.setattr(miniapp, "db", lambda: Connection())
     monkeypatch.setattr(miniapp.groups, "load_groups", lambda *_args: None)
-    monkeypatch.setattr(miniapp.universe, "top_symbols", lambda: ["BTC_USDT", "HBAR_USDT"])
     monkeypatch.setattr(miniapp.accounts, "refresh_balance", lambda *_args: None)
 
     client = TestClient(miniapp.app)
@@ -615,7 +616,7 @@ def test_remaining_interface_gaps_are_in_the_mini_app():
     assert "font:16px/1.45" in css
     assert "min-height:44px" in css
     assert "chart-skeleton" in css
-    assert "syncSymbolPicker" in script
+    assert "activeMarketSymbols" in script and "profile.signal_markets" in script
     assert "signal-row" in script
     assert "scannerSilent" in script
     assert "lastScan" in script
@@ -642,7 +643,7 @@ def test_remaining_interface_gaps_are_in_the_mini_app():
     assert "const HOME_CHART_SYMBOL='BTC_USDT'" in script
     assert "chartFollowsSelectedSignal" in script
     assert "function chartContext()" in script
-    assert "const BASE_OVERVIEW_SYMBOLS=['BTC_USDT','ETH_USDT','SOL_USDT']" in script
+    assert "activeMarketSymbols().map(symbol=>" in script
     assert "renderMajorMarkets" in script
     assert "waitingSetup" in script
     assert "settingsAccessCopy" in script

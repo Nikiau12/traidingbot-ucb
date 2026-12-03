@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import psycopg
 from aiogram import Router, types
 from aiogram.filters import Command
+from miniapp.signal_markets import SIGNAL_SYMBOLS
 
 
 def bind_access_handlers(router: Router, services) -> SimpleNamespace:
@@ -16,7 +17,7 @@ def bind_access_handlers(router: Router, services) -> SimpleNamespace:
     async def cmd_help(message: types.Message):
         lang = services.get_lang(message.from_user.id)
         await message.reply(
-            services._t(lang, "help", top_n=services.SCAN_CFG["top_n_symbols"]),
+            services._t(lang, "help", top_n=len(SIGNAL_SYMBOLS)),
             parse_mode="HTML",
             reply_markup=services._help_keyboard(lang),
         )

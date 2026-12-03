@@ -101,7 +101,6 @@ def test_new_signal_database_api_lifecycle_and_notification_roundtrip(database,m
     from miniapp import app
     monkeypatch.setattr(app,"DATABASE_URL",url)
     monkeypatch.setattr(app,"get_user",lambda *_:{"id":4242})
-    monkeypatch.setattr(app.universe,"top_symbols",lambda *_args,**_kwargs:["BTC_USDT","ETH_USDT","SOL_USDT"])
     api=app.signals(signal_id=signal_id,x_telegram_init_data="test")
     assert len(api)==1 and api[0]["strategy"]==plan["strategy"]
     assert api[0]["trade_status"]=="tp1_reached"
@@ -220,7 +219,7 @@ def test_scheduled_group_signal_is_persisted_delivered_and_accessible_without_au
     monkeypatch.setattr(background_loops,"datetime",ScanClock)
     monkeypatch.setattr(bot,"refresh_recipients",lambda:None)
     monkeypatch.setattr(bot.st,"DATABASE_URL",url)
-    monkeypatch.setattr(bot.snap,"top_symbols_by_market_cap",lambda *_:["ETH_USDT"])
+    monkeypatch.setattr(background_loops,"SIGNAL_SYMBOLS",("ETH_USDT",))
     monkeypatch.setattr(bot.sc,"scan_all",lambda *_args,**_kwargs:[plan])
     monkeypatch.setattr(bot.core_plan,"prepare_for_publication",lambda p:p)
     monkeypatch.setattr(bot.notifier,"active_users",{"4242"})
@@ -238,7 +237,7 @@ def test_scheduled_group_signal_is_persisted_delivered_and_accessible_without_au
         assert conn.execute("SELECT count(*) FROM user_trade_tracking").fetchone()[0]==0
         assert conn.execute("SELECT symbol FROM signal_alert_state").fetchone()[0]=="ETH_USDT"
         health=conn.execute("SELECT details FROM runtime_health WHERE component='plan_scanner'").fetchone()[0]
-        assert health["strategy_version"]==VERSION and health["alerts_sent"]==1
+        assert health["strategy_version"]==bot.core_plan.VERSION and health["alerts_sent"]==1
         journal=conn.execute("SELECT run_id,summary,decisions FROM scanner_runs").fetchone()
         assert journal[1]["outcomes"]["candidate"]==1
         assert journal[1]["signals_persisted"]==1

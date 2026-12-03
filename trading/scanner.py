@@ -10,7 +10,8 @@ try:
     import bingx_snapshot as snap
 except ImportError:
     from trading import bingx_snapshot as snap
-from trading import group_plan as core
+from miniapp.signal_markets import pair_symbol, profile_for
+from trading import active_plan as core
 
 logger = logging.getLogger(__name__)
 
@@ -36,9 +37,10 @@ def scan_symbol(
     if stop_event is not None and stop_event.is_set():
         return rate_limited()
     try:
-        # Unclassified markets need no expensive history or ticker request.
-        if symbol not in core.catalog()[1]:
+        # Reject unsupported markets before requesting a ticker or history.
+        if profile_for(symbol) is None:
             return core.make_plan({"symbol": symbol}, deposit, risk_pct, lev, margin)
+        symbol = pair_symbol(symbol)
         snapshot = snap.build_group_snapshot(symbol)
         if stop_event is not None and stop_event.is_set():
             return rate_limited()
@@ -66,7 +68,7 @@ def scan_all(
     workers: int = 10,
 ) -> List[Dict[str, Any]]:
     started_at = time.monotonic()
-    symbols = list(dict.fromkeys(symbols))
+    symbols = list(dict.fromkeys(pair_symbol(symbol) for symbol in symbols if profile_for(symbol) is not None))
     if symbols:
         try:
             # One current whole-market ticker snapshot, rather than N identical

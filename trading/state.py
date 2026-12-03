@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 from miniapp import bingx_account as accounts, groups, tracking
+from miniapp.signal_markets import profile_for
 
 logger = logging.getLogger("ucb.state")
 
@@ -463,7 +464,7 @@ def signal_context(plan: dict) -> tuple[str, str, str]:
 
 def save_signal(plan: dict, symbol: str, side: str, confidence: float, source: str = "scanner"):
     symbol = normalize_usdt_symbol(symbol)
-    if not symbol or plan_payload_errors(plan):
+    if profile_for(symbol) is None or plan_payload_errors(plan):
         return None
     if not _db_ready():
         return None
@@ -573,7 +574,7 @@ def save_alert_signal(
     if source != "listing":
         return None
     symbol = normalize_usdt_symbol(symbol)
-    if not symbol or not _db_ready():
+    if profile_for(symbol) is None or not _db_ready():
         return None
     direction = str(side or "").upper()
     if direction not in {"LONG", "SHORT"}:
